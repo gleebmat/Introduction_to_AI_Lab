@@ -1,6 +1,6 @@
 # Student: Gleb Matyushev
 # Student ID: 12552707
-# Group: [Your group]
+# Group: Whales
 # Dataset: Statlog German Credit
 # Algorithm: KNN
 
