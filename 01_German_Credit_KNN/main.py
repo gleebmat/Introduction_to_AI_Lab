@@ -1,6 +1,6 @@
 # Student: Gleb Matyushev
 # Student ID: 12552707
-# Group: Whales
+# Group: Whales (Gleb Matyushev, Arshia Najmaei, Husein Aliyev, and Mykyta Kulakov)
 # Dataset: Statlog German Credit
 # Algorithm: KNN
 
@@ -13,9 +13,7 @@
 # distance metric and weighting method.
 
 
-# ---------------------------------------------------------
 # 1. Imports
-# ---------------------------------------------------------
 
 from pathlib import Path
 
@@ -43,9 +41,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 sns.set_theme(style="whitegrid")
 
 
-# ---------------------------------------------------------
 # 2. Load dataset
-# ---------------------------------------------------------
 
 data_path = Path.cwd() / "data" / "german.data"
 
@@ -90,9 +86,7 @@ print("Features:", X.shape)
 print("Target:", y.shape)
 
 
-# ---------------------------------------------------------
 # 3. Data inspection
-# ---------------------------------------------------------
 
 # Get the numerical and categorical column names separately
 numeric_features = X.select_dtypes(include=np.number).columns.tolist()
@@ -109,9 +103,7 @@ print("\nTarget distribution:")
 print(y.value_counts().sort_index())
 
 
-# ---------------------------------------------------------
 # 4. Exploratory data analysis
-# ---------------------------------------------------------
 
 # Credit risk distribution
 
@@ -183,9 +175,7 @@ plt.tight_layout()
 plt.show()
 
 
-# ---------------------------------------------------------
 # 5. Train/test split
-# ---------------------------------------------------------
 
 # Split before fitting preprocessing, so the test data stays unseen
 # 80% for training, 20% for testing
@@ -199,9 +189,7 @@ print("Training samples:", len(X_train))
 print("Testing samples:", len(X_test))
 
 
-# ---------------------------------------------------------
 # 6. Preprocessing
-# ---------------------------------------------------------
 
 # Median fills missing numbers, StandardScaler makes them comparable for KNN
 numeric_pipeline = Pipeline(
@@ -239,9 +227,7 @@ print("Features before:", X_train.shape[1])
 print("Features after:", processed_train.shape[1])
 
 
-# ---------------------------------------------------------
 # 7. Check preprocessing
-# ---------------------------------------------------------
 
 # ColumnTransformer adds "numeric__" and "categorical__" to column names
 scaled_numeric = processed_train[
@@ -313,9 +299,7 @@ print("Only 0 and 1:", encoded_data.isin([0, 1]).all().all())
 print("Missing values:", processed_train.isna().sum().sum())
 
 
-# ---------------------------------------------------------
 # 8. KNN training and Grid Search
-# ---------------------------------------------------------
 
 # First prepare the data, then train KNN
 model = Pipeline([("preprocessor", preprocessor), ("knn", KNeighborsClassifier())])
@@ -443,9 +427,7 @@ plt.tight_layout()
 plt.show()
 
 
-# ---------------------------------------------------------
 # 9. Final evaluation
-# ---------------------------------------------------------
 
 # best_estimator_ is the selected model, already trained on all 800 training rows
 # y_pred contains its predictions for the 200 test rows
