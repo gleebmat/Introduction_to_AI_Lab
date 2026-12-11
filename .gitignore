@@ -6,3 +6,6 @@ __pycache__/
 .vscode/
 # Submission archives (kept locally)
 *.zip
+
+# Fashion-MNIST is downloaded automatically by torchvision
+05_Fashion_MNIST_CNN/data/
