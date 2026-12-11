@@ -2,13 +2,14 @@
 # Student ID: 12552707
 # Group: Whales (Gleb Matyushev, Arshia Najmaei, Husein Aliyev, and Mykyta Kulakov)
 # Dataset: Fashion-MNIST
-# Algorithm: Convolutional Neural Network (CNN), implemented in PyTorch
+# Algorithm: CNN
 
-# Fashion-MNIST contains 70,000 grayscale 28x28 images of 10 clothing types.
-# A CNN learns small filters (edges, textures, shapes) that slide over the image,
-# so it uses the 2D structure of the picture instead of treating every pixel
-# as an independent feature. The classes are perfectly balanced,
-# so accuracy is a fair main metric here; macro F1 is reported as well.
+# I used accuracy as the main metric because all 10 clothing classes
+# have the same number of images. I also report the macro F1-score
+# and the accuracy of each class to see which clothes get confused.
+
+# I used a validation set to choose the best training epoch,
+# so the test images are only used for the final evaluation.
 
 
 # ---------------------------------------------------------

@@ -1,15 +1,16 @@
 # Student: Gleb Matyushev
 # Student ID: 12552707
 # Group: Whales (Gleb Matyushev, Arshia Najmaei, Husein Aliyev, and Mykyta Kulakov)
-# Dataset: HTRU2 (Pulsar Candidates)
-# Algorithm: Multilayer Perceptron (MLP), implemented in PyTorch
+# Dataset: HTRU2 Pulsar Candidates
+# Algorithm: MLP
 
-# Every candidate signal is described by 8 statistics of its pulse profile
-# and its DM-SNR curve. The task is to decide whether it is a real pulsar (1)
-# or radio frequency interference / noise (0).
-# Only about 9% of the candidates are pulsars, so I used F1-score of the
-# pulsar class to select the model. Accuracy alone would be misleading:
-# a model that always predicts "noise" already reaches about 91%.
+# I used F1-score to select the best model because the dataset is imbalanced.
+# Only about 9% of the candidates are real pulsars, the rest is radio noise.
+# Using accuracy alone could give a good score even if the model
+# does not identify many pulsars.
+
+# I compared several hidden layer sizes and learning rates,
+# and used a validation set with early stopping to choose the best MLP.
 
 
 # ---------------------------------------------------------

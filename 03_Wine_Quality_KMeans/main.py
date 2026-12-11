@@ -1,6 +1,6 @@
 # Student: Gleb Matyushev
 # Student ID: 12552707
-# Group: Whales
+# Group: Whales (Gleb Matyushev, Arshia Najmaei, Husein Aliyev, and Mykyta Kulakov)
 # Dataset: Wine Quality (Red Wine)
 # Algorithm: K-means Clustering
 
