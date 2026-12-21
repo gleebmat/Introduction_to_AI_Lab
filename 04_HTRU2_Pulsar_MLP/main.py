@@ -14,7 +14,7 @@
 
 
 # ---------------------------------------------------------
-# Setup: Imports
+# 1. Imports
 # ---------------------------------------------------------
 
 from pathlib import Path
@@ -55,7 +55,7 @@ print("Training device:", device)
 
 
 # ---------------------------------------------------------
-# 4.1 Load Dataset
+# 2. Load dataset
 # ---------------------------------------------------------
 
 # Look for the dataset in the current folder or its project subfolder
@@ -89,7 +89,7 @@ print(df.head().to_string(index=False))
 
 
 # ---------------------------------------------------------
-# 4.2 Preprocessing
+# 3. Data inspection and preprocessing setup
 # ---------------------------------------------------------
 
 # X contains the 8 input features
@@ -131,7 +131,7 @@ scaler = StandardScaler()
 
 
 # ---------------------------------------------------------
-# 4.3 Exploratory Data Plots
+# 4. Exploratory data analysis
 # ---------------------------------------------------------
 
 # Class distribution
@@ -216,7 +216,7 @@ plt.show()
 
 
 # ---------------------------------------------------------
-# 4.4 Dataset Splitting
+# 5. Train/validation/test split and scaling
 # ---------------------------------------------------------
 
 # 80% training, 20% testing. stratify keeps the 91/9 class ratio in both parts.
@@ -257,7 +257,7 @@ X_test_t, y_test_t = to_tensors(X_test_scaled, y_test)
 
 
 # ---------------------------------------------------------
-# 4.5 Model Training: MLP Definition
+# 6. MLP model definition
 # ---------------------------------------------------------
 
 
@@ -368,7 +368,7 @@ def train_mlp(hidden_sizes, learning_rate, max_epochs=100, patience=10, batch_si
 
 
 # ---------------------------------------------------------
-# 4.5 Model Training: Hyperparameter Search
+# 7. MLP training and hyperparameter search
 # ---------------------------------------------------------
 
 # Compare several network shapes and learning rates.
@@ -462,7 +462,7 @@ plt.show()
 
 
 # ---------------------------------------------------------
-# 4.6 Prediction
+# 8. Predictions on the test set
 # ---------------------------------------------------------
 
 # The selected model has never seen the test samples
@@ -488,7 +488,7 @@ baseline_pred = baseline.predict(X_test_scaled)
 
 
 # ---------------------------------------------------------
-# 4.7 Results & Evaluation
+# 9. Evaluation and summary
 # ---------------------------------------------------------
 
 
