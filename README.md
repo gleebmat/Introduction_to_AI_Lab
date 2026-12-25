@@ -44,10 +44,11 @@ and compared against a majority-class baseline.
 
 ## 05 – Fashion-MNIST with a CNN
 
-- Pixels scaled to 0–1 and standardized; 10% of the training images held out for validation
+- Pixels scaled to 0–1 and standardized with training images only; 10% of the training images held out for validation
 - Two convolutional blocks (Conv–BatchNorm–ReLU ×2, max pooling, dropout) followed by a small fully connected classifier
-- Adam with a step learning-rate schedule; the weights from the epoch with the best validation accuracy are kept
-- Evaluation: test accuracy and macro F1, confusion matrix, per-class accuracy and example predictions
+- Search over the number of filters and the learning rate, judged on the validation images
+- Adam with a cosine learning-rate schedule; the weights from the epoch with the best validation accuracy are kept
+- Evaluation: test accuracy and macro F1, confusion matrix, per-class accuracy and the most confident mistakes
 - The dataset is downloaded automatically by `torchvision` into `05_Fashion_MNIST_CNN/data/` on the first run
 
 ## Run

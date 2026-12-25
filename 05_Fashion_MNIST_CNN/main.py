@@ -8,12 +8,12 @@
 # have the same number of images. I also report the macro F1-score
 # and the accuracy of each class to see which clothes get confused.
 
-# I used a validation set to choose the best training epoch,
-# so the test images are only used for the final evaluation.
+# I compared two network sizes and two learning rates,
+# and used a validation set to choose the best CNN and training epoch.
 
 
 # ---------------------------------------------------------
-# Setup: Imports
+# 1. Imports
 # ---------------------------------------------------------
 
 from pathlib import Path
@@ -50,11 +50,11 @@ print("Training device:", device)
 
 
 # ---------------------------------------------------------
-# 4.1 Load Dataset
+# 2. Load dataset
 # ---------------------------------------------------------
 
-# The data is stored in the data folder.
-# torchvision downloads it automatically the first time if it is missing.
+# Look for the dataset in the current folder or its project subfolder
+# torchvision downloads it automatically if it is missing
 data_dir = Path.cwd() / "data"
 
 if not (data_dir / "FashionMNIST").is_dir() and (Path.cwd() / "05_Fashion_MNIST_CNN").is_dir():
@@ -89,9 +89,10 @@ print("Pixel value range:", X_train_full.min(), "-", X_train_full.max())
 
 
 # ---------------------------------------------------------
-# 4.2 Preprocessing
+# 3. Data inspection and preprocessing setup
 # ---------------------------------------------------------
 
+# Count images in every class
 class_counts = pd.Series(y_train_full).value_counts().sort_index()
 
 class_summary = pd.DataFrame(
@@ -106,27 +107,26 @@ class_summary = pd.DataFrame(
 print("\nClass distribution:")
 print(class_summary.to_string(index=False))
 
-print("\nMissing or invalid values:", int(np.isnan(X_train_full.astype(float)).sum()))
+# Check that every image has a label and that no image is completely empty
+if len(X_train_full) != len(y_train_full) or len(X_test) != len(y_test):
+    raise ValueError("The number of images and labels does not match.")
 
-# Preprocessing:
-# 1) scale pixels from 0-255 to 0-1
-# 2) standardize with the mean and standard deviation of the training images
-# 3) add a channel dimension: (N, 28, 28) -> (N, 1, 28, 28), as Conv2d expects
-pixel_mean = (X_train_full / 255.0).mean()
-pixel_std = (X_train_full / 255.0).std()
-
-print("\nTraining pixel mean (0-1 scale):", round(pixel_mean, 4))
-print("Training pixel std (0-1 scale):", round(pixel_std, 4))
+print("\nEmpty training images:", int((X_train_full.max(axis=(1, 2)) == 0).sum()))
+print("Empty test images:", int((X_test.max(axis=(1, 2)) == 0).sum()))
 
 
-def preprocess(images):
-    images = images.astype(np.float32) / 255.0
-    images = (images - pixel_mean) / pixel_std
-    return torch.tensor(images, dtype=torch.float32).unsqueeze(1)
+# Neural networks train better when the inputs are small and centered.
+# Pixels are scaled from 0-255 to 0-1 and then standardized.
+# The mean and standard deviation are calculated later,
+# after the split, using training images only.
+# Conv2d also expects a channel dimension: (N, 28, 28) -> (N, 1, 28, 28)
+def preprocess(images, mean, std):
+    scaled = (images.astype(np.float32) / 255.0 - mean) / std
+    return torch.tensor(scaled, dtype=torch.float32).unsqueeze(1)
 
 
 # ---------------------------------------------------------
-# 4.3 Exploratory Data Plots
+# 4. Exploratory data analysis
 # ---------------------------------------------------------
 
 # Example images of every class
@@ -171,7 +171,7 @@ for label, ax in enumerate(axes.flat):
     ax.set_title(class_names[label])
     ax.axis("off")
 
-plt.suptitle("Average Image of Each Class (brighter = more often ink)", fontsize=14)
+plt.suptitle("Average Training Image of Each Class", fontsize=14)
 plt.tight_layout()
 plt.show()
 
@@ -184,85 +184,87 @@ plt.hist(X_train_full[:5000].ravel(), bins=50, color="steelblue", edgecolor="bla
 
 plt.yscale("log")
 plt.title("Pixel Intensity Distribution (5,000 Training Images)")
-plt.xlabel("Pixel Intensity (0 = background, 255 = full ink)")
+plt.xlabel("Pixel Intensity (0 = Background, 255 = Brightest)")
 plt.ylabel("Number of Pixels (log scale)")
 plt.tight_layout()
 plt.show()
 
 
 # ---------------------------------------------------------
-# 4.4 Dataset Splitting
+# 5. Train/validation/test split and scaling
 # ---------------------------------------------------------
 
-# The official split already gives 60,000 training and 10,000 test images.
-# 10% of the training images are held out as a validation set
-# to monitor training and choose the best epoch.
-# The test set is used only once, for the final evaluation.
-train_idx, val_idx = train_test_split(
-    np.arange(len(y_train_full)), test_size=0.1, stratify=y_train_full, random_state=SEED
+# The dataset already comes with 60,000 training and 10,000 test images.
+# 10% of the training images are held out as a validation set.
+# It is used to choose the hyperparameters and the best epoch,
+# so the test set stays completely unseen until the final evaluation.
+X_train, X_val, y_train, y_val = train_test_split(
+    X_train_full, y_train_full, test_size=0.1, stratify=y_train_full, random_state=SEED
 )
 
-X_train_t = preprocess(X_train_full[train_idx])
-y_train_t = torch.tensor(y_train_full[train_idx], dtype=torch.long)
-X_val_t = preprocess(X_train_full[val_idx])
-y_val_t = torch.tensor(y_train_full[val_idx], dtype=torch.long)
-X_test_t = preprocess(X_test)
+print("\nTraining samples:", len(X_train))
+print("Validation samples:", len(X_val))
+print("Testing samples:", len(X_test))
+
+# Calculate the scaling parameters only on training images,
+# then apply them to all three sets
+pixel_mean = float((X_train / 255.0).mean())
+pixel_std = float((X_train / 255.0).std())
+
+print("\nTraining pixel mean (0-1 scale):", round(pixel_mean, 4))
+print("Training pixel standard deviation (0-1 scale):", round(pixel_std, 4))
+
+X_train_t = preprocess(X_train, pixel_mean, pixel_std)
+X_val_t = preprocess(X_val, pixel_mean, pixel_std)
+X_test_t = preprocess(X_test, pixel_mean, pixel_std)
+
+y_train_t = torch.tensor(y_train, dtype=torch.long)
+y_val_t = torch.tensor(y_val, dtype=torch.long)
 y_test_t = torch.tensor(y_test, dtype=torch.long)
 
-print("\nTraining samples:", len(X_train_t))
-print("Validation samples:", len(X_val_t))
-print("Testing samples:", len(X_test_t))
 print("Input tensor shape:", tuple(X_train_t.shape))
 
-train_loader = DataLoader(
-    TensorDataset(X_train_t, y_train_t),
-    batch_size=128,
-    shuffle=True,
-    generator=torch.Generator().manual_seed(SEED),
-)
-val_loader = DataLoader(TensorDataset(X_val_t, y_val_t), batch_size=512)
-test_loader = DataLoader(TensorDataset(X_test_t, y_test_t), batch_size=512)
+# Validation and test images are loaded in larger batches without shuffling
+val_loader = DataLoader(TensorDataset(X_val_t, y_val_t), batch_size=500)
+test_loader = DataLoader(TensorDataset(X_test_t, y_test_t), batch_size=500)
 
 
 # ---------------------------------------------------------
-# 4.5 Model Training: CNN Definition
+# 6. CNN model definition
 # ---------------------------------------------------------
 
 
 class FashionCNN(nn.Module):
-    # Two convolutional blocks extract image features:
-    #   Conv(3x3) -> BatchNorm -> ReLU -> Conv(3x3) -> BatchNorm -> ReLU -> MaxPool(2x2) -> Dropout
-    # Image size: 28x28 -> 14x14 after block 1 -> 7x7 after block 2.
-    # The classifier then flattens the 64 feature maps of size 7x7
-    # and maps them to 10 class scores (logits).
+    # filters contains the number of feature maps in the two convolutional blocks.
+    # Each block is: (Conv 3x3 -> BatchNorm -> ReLU) x 2 -> MaxPool 2x2 -> Dropout.
+    # MaxPool halves the image size: 28x28 -> 14x14 -> 7x7.
+    # The classifier flattens the last feature maps and returns
+    # 10 logits (raw scores), one for every clothing class.
 
-    def __init__(self, n_classes=10):
+    def __init__(self, filters, n_classes=10):
         super().__init__()
 
-        self.features = nn.Sequential(
-            # Block 1: 1 input channel -> 32 feature maps
-            nn.Conv2d(1, 32, kernel_size=3, padding=1),
-            nn.BatchNorm2d(32),
-            nn.ReLU(),
-            nn.Conv2d(32, 32, kernel_size=3, padding=1),
-            nn.BatchNorm2d(32),
-            nn.ReLU(),
-            nn.MaxPool2d(2),
-            nn.Dropout(0.25),
-            # Block 2: 32 -> 64 feature maps
-            nn.Conv2d(32, 64, kernel_size=3, padding=1),
-            nn.BatchNorm2d(64),
-            nn.ReLU(),
-            nn.Conv2d(64, 64, kernel_size=3, padding=1),
-            nn.BatchNorm2d(64),
-            nn.ReLU(),
-            nn.MaxPool2d(2),
-            nn.Dropout(0.25),
-        )
+        layers = []
+        in_channels = 1
+
+        for out_channels in filters:
+            layers += [
+                nn.Conv2d(in_channels, out_channels, kernel_size=3, padding=1),
+                nn.BatchNorm2d(out_channels),
+                nn.ReLU(),
+                nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1),
+                nn.BatchNorm2d(out_channels),
+                nn.ReLU(),
+                nn.MaxPool2d(2),
+                nn.Dropout(0.25),
+            ]
+            in_channels = out_channels
+
+        self.features = nn.Sequential(*layers)
 
         self.classifier = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(64 * 7 * 7, 128),
+            nn.Linear(in_channels * 7 * 7, 128),
             nn.ReLU(),
             nn.Dropout(0.5),
             nn.Linear(128, n_classes),
@@ -272,108 +274,201 @@ class FashionCNN(nn.Module):
         return self.classifier(self.features(x))
 
 
-model = FashionCNN().to(device)
-
-print("\nCNN architecture:")
-print(model)
-print("Number of trainable parameters:", sum(p.numel() for p in model.parameters()))
-
-
-# ---------------------------------------------------------
-# 4.5 Model Training: Training Loop
-# ---------------------------------------------------------
-
-EPOCHS = 12
-
-# CrossEntropyLoss combines softmax and negative log-likelihood for multi-class tasks
+# CrossEntropyLoss combines softmax and negative log-likelihood
 loss_function = nn.CrossEntropyLoss()
-optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-
-# Halve the learning rate every 4 epochs for finer steps near the end
-scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=4, gamma=0.5)
 
 
-# Run the model on a data loader and return loss, true labels and predictions
+# Return the average loss and the class probabilities for all images in a loader
 @torch.no_grad()
-def run_evaluation(loader):
+def evaluate_model(model, loader):
     model.eval()
     total_loss = 0.0
-    all_labels, all_predictions = [], []
+    probabilities = []
 
     for images, labels in loader:
         images, labels = images.to(device), labels.to(device)
         logits = model(images)
         total_loss += loss_function(logits, labels).item() * len(images)
-        all_labels.append(labels.cpu())
-        all_predictions.append(logits.argmax(dim=1).cpu())
+        probabilities.append(torch.softmax(logits, dim=1).cpu())
 
-    return (
-        total_loss / len(loader.dataset),
-        torch.cat(all_labels).numpy(),
-        torch.cat(all_predictions).numpy(),
+    return total_loss / len(loader.dataset), torch.cat(probabilities).numpy()
+
+
+# Train one CNN and keep the weights from the epoch with the best validation accuracy
+def train_cnn(filters, learning_rate, images, labels, epochs, batch_size=128, verbose=False):
+    torch.manual_seed(SEED)
+
+    model = FashionCNN(filters).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+
+    # Slowly reduce the learning rate to almost zero for finer steps near the end
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+
+    loader = DataLoader(
+        TensorDataset(images, labels),
+        batch_size=batch_size,
+        shuffle=True,
+        generator=torch.Generator().manual_seed(SEED),
     )
 
+    history = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": []}
+    best_acc = -1.0
+    best_state = None
+    best_epoch = 0
 
-history = {"train_loss": [], "train_acc": [], "val_loss": [], "val_acc": []}
-best_val_acc = 0.0
-best_state = None
-best_epoch = 0
+    for epoch in range(1, epochs + 1):
+        model.train()
+        running_loss = 0.0
+        n_correct = 0
 
-print("\nTraining the CNN:")
+        for batch_X, batch_y in loader:
+            batch_X, batch_y = batch_X.to(device), batch_y.to(device)
+
+            # Forward pass, loss, backpropagation, weight update
+            optimizer.zero_grad()
+            logits = model(batch_X)
+            loss = loss_function(logits, batch_y)
+            loss.backward()
+            optimizer.step()
+
+            running_loss += loss.item() * len(batch_X)
+            n_correct += (logits.argmax(dim=1) == batch_y).sum().item()
+
+        scheduler.step()
+
+        # Validation: measure loss and accuracy on images the model did not train on
+        val_loss, val_probabilities = evaluate_model(model, val_loader)
+        val_acc = accuracy_score(y_val, val_probabilities.argmax(axis=1))
+
+        history["train_loss"].append(running_loss / len(loader.dataset))
+        history["train_acc"].append(n_correct / len(loader.dataset))
+        history["val_loss"].append(val_loss)
+        history["val_acc"].append(val_acc)
+
+        if val_acc > best_acc:
+            best_acc = val_acc
+            best_epoch = epoch
+            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+
+        if verbose:
+            print(
+                f"Epoch {epoch:>2}/{epochs}: "
+                f"train loss={history['train_loss'][-1]:.4f}, "
+                f"train acc={history['train_acc'][-1]:.4f}, "
+                f"val loss={val_loss:.4f}, val acc={val_acc:.4f}"
+            )
+
+    model.load_state_dict(best_state)
+
+    return model, history, best_acc, best_epoch
+
+
+# ---------------------------------------------------------
+# 7. CNN training and hyperparameter search
+# ---------------------------------------------------------
+
+# Compare two network sizes and two learning rates.
+# To save time, the search uses a smaller stratified part of the training images
+# and only a few epochs. Every configuration is judged on the validation set.
+filter_options = [(16, 32), (32, 64)]
+learning_rate_options = [0.001, 0.003]
+
+SEARCH_SAMPLES = 12000
+SEARCH_EPOCHS = 5
+FINAL_EPOCHS = 12
+
+search_idx, _ = train_test_split(
+    np.arange(len(y_train)), train_size=SEARCH_SAMPLES, stratify=y_train, random_state=SEED
+)
+
+search_rows = []
+
+print("\nSearching for the best CNN configuration:")
+
+for filters in filter_options:
+    for learning_rate in learning_rate_options:
+        candidate, _, val_acc, _ = train_cnn(
+            filters, learning_rate, X_train_t[search_idx], y_train_t[search_idx], SEARCH_EPOCHS
+        )
+
+        search_rows.append(
+            {
+                "Filters": str(filters),
+                "Learning Rate": learning_rate,
+                "Parameters": sum(p.numel() for p in candidate.parameters()),
+                "Validation Accuracy": val_acc,
+            }
+        )
+
+        print(f"filters={filters}, lr={learning_rate}: validation accuracy={val_acc:.4f}")
+
+search_results = pd.DataFrame(search_rows)
+
+print("\nCNN model selection results:")
+print(
+    search_results.sort_values("Validation Accuracy", ascending=False)
+    .round(4)
+    .to_string(index=False)
+)
+
+# Select the configuration with the highest validation accuracy
+best_index = int(search_results["Validation Accuracy"].idxmax())
+best_filters, best_learning_rate = [
+    (filters, rate) for filters in filter_options for rate in learning_rate_options
+][best_index]
+
+print("\nSelected filters:", best_filters)
+print("Selected learning rate:", best_learning_rate)
+
+
+# Validation accuracy of all configurations
+
+plt.figure(figsize=(9, 5))
+
+ax = sns.barplot(
+    data=search_results,
+    x="Filters",
+    y="Validation Accuracy",
+    hue="Learning Rate",
+    palette=["lightsteelblue", "steelblue"],
+)
+
+for container in ax.containers:
+    ax.bar_label(container, fmt="%.3f", padding=3)
+
+plt.title("CNN Hyperparameter Search - Validation Accuracy")
+plt.xlabel("Number of Filters (Block 1, Block 2)")
+plt.ylabel("Validation Accuracy")
+plt.ylim(0, 1.05)
+plt.legend(title="Learning Rate", loc="lower right")
+plt.tight_layout()
+plt.show()
+
+
+# Train the selected CNN on all training images
+
+print("\nTraining the selected CNN on all training images:")
 start_time = time.time()
 
-for epoch in range(1, EPOCHS + 1):
-    model.train()
-    running_loss, correct = 0.0, 0
+best_model, history, best_val_acc, best_epoch = train_cnn(
+    best_filters, best_learning_rate, X_train_t, y_train_t, FINAL_EPOCHS, verbose=True
+)
 
-    for images, labels in train_loader:
-        images, labels = images.to(device), labels.to(device)
+n_parameters = sum(p.numel() for p in best_model.parameters())
 
-        # Forward pass, loss, backpropagation, weight update
-        optimizer.zero_grad()
-        logits = model(images)
-        loss = loss_function(logits, labels)
-        loss.backward()
-        optimizer.step()
-
-        running_loss += loss.item() * len(images)
-        correct += (logits.argmax(dim=1) == labels).sum().item()
-
-    scheduler.step()
-
-    train_loss = running_loss / len(train_loader.dataset)
-    train_acc = correct / len(train_loader.dataset)
-
-    val_loss, val_labels, val_predictions = run_evaluation(val_loader)
-    val_acc = accuracy_score(val_labels, val_predictions)
-
-    history["train_loss"].append(train_loss)
-    history["train_acc"].append(train_acc)
-    history["val_loss"].append(val_loss)
-    history["val_acc"].append(val_acc)
-
-    # Keep the weights of the epoch with the best validation accuracy
-    if val_acc > best_val_acc:
-        best_val_acc = val_acc
-        best_epoch = epoch
-        best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
-
-    print(
-        f"Epoch {epoch:>2}/{EPOCHS}: "
-        f"train loss={train_loss:.4f}, train acc={train_acc:.4f}, "
-        f"val loss={val_loss:.4f}, val acc={val_acc:.4f}"
-    )
-
-print(f"\nTraining time: {time.time() - start_time:.1f} seconds")
+print(f"\nTraining time: {(time.time() - start_time) / 60:.1f} minutes")
 print("Best epoch:", best_epoch)
 print("Best validation accuracy:", round(best_val_acc, 4))
-
-model.load_state_dict(best_state)
+print("Number of trainable parameters:", n_parameters)
+print(best_model)
 
 
 # Learning curves
 
-epochs = range(1, EPOCHS + 1)
+# Training accuracy is measured with dropout switched on,
+# so it can be lower than validation accuracy.
+
+epochs = range(1, FINAL_EPOCHS + 1)
 
 fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
@@ -395,21 +490,26 @@ axes[1].set_ylabel("Accuracy")
 axes[1].set_xticks(list(epochs))
 axes[1].legend()
 
-plt.suptitle("CNN Learning Curves", fontsize=14)
+plt.suptitle("Learning Curves of the Selected CNN", fontsize=14)
 plt.tight_layout()
 plt.show()
 
 
 # ---------------------------------------------------------
-# 4.6 Prediction
+# 8. Predictions on the test set
 # ---------------------------------------------------------
 
-test_loss, y_true, y_pred = run_evaluation(test_loader)
+# The selected model has never seen the test images.
+# The predicted class is the one with the highest probability.
+test_loss, test_probabilities = evaluate_model(best_model, test_loader)
+y_pred = test_probabilities.argmax(axis=1)
+confidence = test_probabilities.max(axis=1)
 
 prediction_table = pd.DataFrame(
     {
-        "Actual Class": [class_names[i] for i in y_true[:10]],
+        "Actual Class": [class_names[i] for i in y_test[:10]],
         "Predicted Class": [class_names[i] for i in y_pred[:10]],
+        "Probability": confidence[:10].round(4),
     }
 )
 
@@ -417,38 +517,50 @@ print("\nFirst 10 test predictions:")
 print(prediction_table.to_string())
 
 
-# Example test predictions (green = correct, red = wrong)
+# Show test images with their predicted and actual class
+def plot_predictions(indices, title):
+    fig, axes = plt.subplots(2, 6, figsize=(15, 6.5))
 
-fig, axes = plt.subplots(3, 8, figsize=(16, 7))
+    for ax, index in zip(axes.flat, indices):
+        is_correct = y_pred[index] == y_test[index]
+        ax.imshow(X_test[index], cmap="gray_r")
+        ax.set_title(
+            f"Predicted: {class_names[y_pred[index]]} ({confidence[index]:.0%})\n"
+            f"Actual: {class_names[y_test[index]]}",
+            color="green" if is_correct else "red",
+            fontsize=10,
+        )
+        ax.axis("off")
 
-for ax, index in zip(axes.flat, range(24)):
-    ax.imshow(X_test[index], cmap="gray_r")
-    correct = y_pred[index] == y_true[index]
-    ax.set_title(
-        f"Pred: {class_names[y_pred[index]]}\nTrue: {class_names[y_true[index]]}",
-        color="green" if correct else "red",
-        fontsize=9,
-    )
-    ax.axis("off")
+    plt.suptitle(title, fontsize=14)
+    plt.tight_layout()
+    plt.show()
 
-plt.suptitle("CNN Predictions on Test Images", fontsize=14)
-plt.tight_layout()
-plt.show()
+
+# First test images (green = correct, red = wrong)
+plot_predictions(range(12), "CNN Predictions for the First 12 Test Images")
+
+# Mistakes with the highest predicted probability
+wrong_idx = np.where(y_pred != y_test)[0]
+most_confident_mistakes = wrong_idx[np.argsort(-confidence[wrong_idx])][:12]
+
+plot_predictions(most_confident_mistakes, "Most Confident Mistakes of the CNN on the Test Set")
 
 
 # ---------------------------------------------------------
-# 4.7 Results & Evaluation
+# 9. Evaluation and summary
 # ---------------------------------------------------------
 
-test_accuracy = accuracy_score(y_true, y_pred)
-test_macro_f1 = f1_score(y_true, y_pred, average="macro")
+test_accuracy = accuracy_score(y_test, y_pred)
+test_macro_f1 = f1_score(y_test, y_pred, average="macro")
 
-print("\nTest loss:", round(test_loss, 4))
+print("\nTest set evaluation:")
+print("Test loss:", round(test_loss, 4))
 print("Test accuracy:", round(test_accuracy, 4))
 print("Test macro F1-score:", round(test_macro_f1, 4))
 
 print("\nClassification report:")
-print(classification_report(y_true, y_pred, target_names=class_names, digits=4))
+print(classification_report(y_test, y_pred, target_names=class_names, digits=4))
 
 
 # Confusion matrix
@@ -456,7 +568,7 @@ print(classification_report(y_true, y_pred, target_names=class_names, digits=4))
 fig, ax = plt.subplots(figsize=(11, 9))
 
 ConfusionMatrixDisplay.from_predictions(
-    y_true,
+    y_test,
     y_pred,
     display_labels=class_names,
     cmap="Blues",
@@ -468,7 +580,7 @@ ConfusionMatrixDisplay.from_predictions(
 ax.set_title("CNN Confusion Matrix - Test Set")
 ax.set_xlabel("Predicted Class")
 ax.set_ylabel("Actual Class")
-plt.grid(False)
+ax.grid(False)
 plt.tight_layout()
 plt.show()
 
@@ -479,7 +591,7 @@ per_class = pd.DataFrame(
     {
         "Class": class_names,
         "Accuracy": [
-            accuracy_score(y_true[y_true == label], y_pred[y_true == label]) for label in range(10)
+            accuracy_score(y_test[y_test == label], y_pred[y_test == label]) for label in range(10)
         ],
     }
 ).sort_values("Accuracy")
@@ -489,14 +601,14 @@ print(per_class.round(4).to_string(index=False))
 
 plt.figure(figsize=(10, 5))
 
-sns.barplot(data=per_class, x="Accuracy", y="Class", color="steelblue")
+ax = sns.barplot(data=per_class, x="Accuracy", y="Class", color="steelblue")
+ax.bar_label(ax.containers[0], fmt="%.3f", label_type="center", color="white")
 
-plt.axvline(test_accuracy, linestyle="--", color="red", label=f"Overall = {test_accuracy:.3f}")
-plt.title("CNN Test Accuracy per Clothing Class")
+plt.axvline(test_accuracy, linestyle="--", color="red")
+plt.title(f"CNN Test Accuracy per Clothing Class (Red Line: Overall = {test_accuracy:.3f})")
 plt.xlabel("Accuracy")
 plt.ylabel("Clothing Class")
-plt.xlim(0.5, 1.0)
-plt.legend()
+plt.xlim(0, 1.0)
 plt.tight_layout()
 plt.show()
 
@@ -504,7 +616,7 @@ plt.show()
 # Most frequent confusions between classes
 
 confusions = pd.crosstab(
-    pd.Series(y_true, name="Actual"), pd.Series(y_pred, name="Predicted")
+    pd.Series(y_test, name="Actual"), pd.Series(y_pred, name="Predicted")
 ).stack()
 confusions = confusions[
     confusions.index.get_level_values(0) != confusions.index.get_level_values(1)
@@ -521,9 +633,11 @@ for (actual, predicted), count in top_confusions.items():
 print("\nFinal Summary:")
 print("Dataset: Fashion-MNIST")
 print("Image size: 28 x 28 grayscale, 10 classes")
-print("Training / validation / testing images:", len(X_train_t), "/", len(X_val_t), "/", len(X_test_t))
-print("Trainable parameters:", sum(p.numel() for p in model.parameters()))
-print("Epochs trained:", EPOCHS, "(best epoch:", str(best_epoch) + ")")
+print("Training / validation / testing images:", len(X_train), "/", len(X_val), "/", len(X_test))
+print("Selected filters:", best_filters)
+print("Selected learning rate:", best_learning_rate)
+print("Trainable parameters:", n_parameters)
+print("Best epoch:", best_epoch, "of", FINAL_EPOCHS)
 print("Best validation accuracy:", round(best_val_acc, 4))
 print("Test accuracy:", round(test_accuracy, 4))
 print("Test macro F1-score:", round(test_macro_f1, 4))
